@@ -1,0 +1,41 @@
+#cloud-config
+package_update: true
+package_upgrade: true
+
+packages:
+  - postgresql
+  - postgresql-contrib
+  - curl
+
+write_files:
+  - path: /opt/nextops/setup-postgresql.sh
+    content: |
+      #!/bin/bash
+      set -e
+
+      POSTGRES_PASSWORD="${POSTGRES_PASSWORD}"
+
+      # Set postgres user password
+      sudo -u postgres psql -c "ALTER USER postgres PASSWORD '${POSTGRES_PASSWORD}';"
+
+      # Configure PostgreSQL for remote connections
+      PG_VERSION=$(pg_lsclusters -h | awk '{print $2}')
+      PG_CONF="/etc/postgresql/${PG_VERSION}/main/postgresql.conf"
+      PG_HBA="/etc/postgresql/${PG_VERSION}/main/pg_hba.conf"
+
+      # Enable listening on all interfaces
+      sed -i "s/^#listen_addresses = 'localhost'/listen_addresses = '*'/" "${PG_CONF}"
+
+      # Allow remote connections from backend subnet
+      echo "host    all             all             10.10.2.0/24               scram-sha-256" >> "${PG_HBA}"
+
+      # Restart PostgreSQL
+      systemctl restart postgresql
+
+      # Create database
+      sudo -u postgres createdb nextops
+
+      echo "PostgreSQL deployed successfully"
+
+runcmd:
+  - bash /opt/nextops/setup-postgresql.sh
