@@ -76,8 +76,7 @@ resource "azurerm_application_gateway" "this" {
     name                           = each.value.http_listener_name
     frontend_ip_configuration_name = each.value.frontend_ip_configuration_name
     frontend_port_name             = each.value.frontend_port_name
-    protocol                       = "Https"
-    ssl_certificate_id             = try(each.value.ssl_certificate_id, "")
+    protocol                       = each.value.ssl_certificate_data != null ? "Https" : "Http"
   }
 
   request_routing_rule {

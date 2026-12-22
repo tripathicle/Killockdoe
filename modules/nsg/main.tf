@@ -50,7 +50,7 @@ resource "azurerm_network_security_rule" "this" {
   source_address_prefixes      = each.value.source_address_prefixes
   destination_address_prefixes = each.value.destination_address_prefixes
   description                  = each.value.description
-  resource_group_name          = var.resource_groups[each.value.nsg_key].name
+  resource_group_name          = var.resource_groups[each.value.resource_group_key].name
   network_security_group_name  = azurerm_network_security_group.this[each.value.nsg_key].name
 
   lifecycle {

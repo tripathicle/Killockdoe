@@ -25,8 +25,8 @@ resource "azurerm_monitor_diagnostic_setting" "this" {
 
   lifecycle {
     precondition {
-      condition     = length(trimspace(each.value.target_resource_id)) > 0
-      error_message = "Diagnostic setting target_resource_id must not be empty."
+      condition     = each.value.target_resource_id == null || length(trimspace(each.value.target_resource_id)) > 0
+      error_message = "Diagnostic setting target_resource_id must not be empty when provided."
     }
   }
 }

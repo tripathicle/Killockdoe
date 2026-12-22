@@ -53,8 +53,8 @@ resource "azurerm_managed_disk" "rmq_data" {
   }
 
   name                 = "${each.value.vm_key}-${each.value.name}"
-  location             = var.resource_groups[each.value.vm_key].location
-  resource_group_name  = var.resource_groups[each.value.vm_key].name
+  location             = var.resource_groups[each.value.resource_group_key].location
+  resource_group_name  = var.resource_groups[each.value.resource_group_key].name
   storage_account_type = "Premium_LRS"
   create_option        = "Empty"
   disk_size_gb         = each.value.disk_size_gb

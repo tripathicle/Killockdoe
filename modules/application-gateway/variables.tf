@@ -25,7 +25,8 @@ variable "application_gateways" {
     frontend_port                  = number # 443
     http_listener_name             = string
 
-    ssl_certificate_id = optional(string, "") # Key Vault secret ID
+    ssl_certificate_data     = optional(string, null) # Base64-encoded PFX certificate data
+    ssl_certificate_password = optional(string, null) # Password for the PFX certificate
 
     backend_pool_name          = string
     backend_http_settings_name = string

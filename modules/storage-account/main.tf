@@ -8,16 +8,16 @@
 resource "azurerm_storage_account" "this" {
   for_each = var.storage_accounts
 
-  name                          = each.value.name
-  resource_group_name           = var.resource_groups[each.value.resource_group_key].name
-  location                      = var.location
-  account_tier                  = each.value.account_tier
-  account_replication_type      = each.value.account_replication_type
-  access_tier                   = each.value.access_tier
-  min_tls_version               = each.value.min_tls_version
-  is_hns_enabled                = false
-  public_network_access_enabled = each.value.public_network_access_enabled # must be false
-  tags                          = var.common_tags
+  name                     = each.value.name
+  resource_group_name      = var.resource_groups[each.value.resource_group_key].name
+  location                 = var.location
+  account_tier             = each.value.account_tier
+  account_replication_type = each.value.account_replication_type
+  access_tier              = each.value.access_tier
+  min_tls_version          = each.value.min_tls_version
+  is_hns_enabled           = false
+  public_network_access    = each.value.public_network_access_enabled # must be "Disabled"
+  tags                     = var.common_tags
 
   lifecycle {
     precondition {
@@ -41,7 +41,7 @@ resource "azurerm_storage_account" "this" {
       error_message = "Storage public_network_access_enabled must be false (private access only)."
     }
     postcondition {
-      condition     = self.public_network_access_enabled == false
+      condition     = self.public_network_access == "Disabled"
       error_message = "Storage account public network access must be disabled after creation."
     }
     postcondition {

@@ -84,7 +84,7 @@ resource "azurerm_linux_virtual_machine" "vm" {
     version   = each.value.source_image_reference.version
   }
 
-  custom_data = each.value.custom_data
+  custom_data = length(trimspace(each.value.custom_data)) > 0 ? each.value.custom_data : null
 
   tags = var.common_tags
 

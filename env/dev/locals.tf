@@ -119,7 +119,7 @@ locals {
   # Storage Account key
   # ----------------------------------------------------------
 
-  sa_key = "sa-platform"
+  sa_key = "platform"
 
   # ----------------------------------------------------------
   # VMSS keys (stateless frontend/backend - optional)
@@ -470,8 +470,8 @@ locals {
   # ----------------------------------------------------------
 
   vnet_remote_ids = {
-    hub_to_spoke = module.hub_vnet.vnets[local.vnet_keys.spoke].id
-    spoke_to_hub = module.spoke_vnet.vnets[local.vnet_keys.hub].id
+    hub_to_spoke = module.spoke_vnet.vnets[local.vnet_keys.spoke].id
+    spoke_to_hub = module.hub_vnet.vnets[local.vnet_keys.hub].id
   }
 
   # ----------------------------------------------------------

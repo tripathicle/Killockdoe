@@ -13,10 +13,10 @@ write_files:
       #!/bin/bash
       set -e
 
-      POSTGRES_PASSWORD="${POSTGRES_PASSWORD}"
+      POSTGRES_PASSWORD="$${POSTGRES_PASSWORD}"
 
       # Set postgres user password
-      sudo -u postgres psql -c "ALTER USER postgres PASSWORD '${POSTGRES_PASSWORD}';"
+      sudo -u postgres psql -c "ALTER USER postgres PASSWORD '$${POSTGRES_PASSWORD}';"
 
       # Configure PostgreSQL for remote connections
       PG_VERSION=$(pg_lsclusters -h | awk '{print $2}')

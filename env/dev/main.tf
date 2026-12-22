@@ -654,7 +654,7 @@ module "application_gateway" {
       frontend_port_name             = "agw-hub-frontend-port"
       frontend_port                  = 443
       http_listener_name             = "agw-hub-https-listener"
-      ssl_certificate_id             = "" # Key Vault secret ID (configure when ready)
+      ssl_certificate_data           = null # Key Vault certificate data (configure when ready)
       backend_pool_name              = "agw-hub-backend-pool"
       backend_http_settings_name     = "agw-hub-backend-http"
       backend_http_settings_port     = 80

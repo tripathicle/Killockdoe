@@ -29,10 +29,11 @@ variable "network_interfaces" {
 }
 
 variable "resource_groups" {
-  description = "Map of resource group key -> { id, name }"
+  description = "Map of resource group key -> { id, name, location }"
   type = map(object({
-    id   = string
-    name = string
+    id       = string
+    name     = string
+    location = string
   }))
 }
 

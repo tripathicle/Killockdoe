@@ -19,7 +19,7 @@ variable "diagnostic_settings" {
   description = "Azure Monitor Diagnostic Settings configuration."
   type = map(object({
     name               = string
-    target_resource_id = string # Required: must be a valid Azure resource ID, resolved by the caller before passing
+    target_resource_id = optional(string, null) # Resolved by the caller; null allowed for dynamic resolution
     metrics = list(object({
       name                     = string
       enabled                  = optional(bool, true)
@@ -40,9 +40,9 @@ variable "diagnostic_settings" {
   }
   validation {
     condition = alltrue([for key, ds in var.diagnostic_settings :
-      length(trimspace(ds.target_resource_id)) > 0 && can(regex("^/subscriptions/", ds.target_resource_id))
+      ds.target_resource_id == null || length(trimspace(ds.target_resource_id)) == 0 || can(regex("^/subscriptions/", ds.target_resource_id))
     ])
-    error_message = "Each diagnostic setting must define a non-empty target_resource_id starting with /subscriptions/."
+    error_message = "target_resource_id must be null/empty (for dynamic resolution) or a valid Azure resource ID starting with /subscriptions/."
   }
 }
 

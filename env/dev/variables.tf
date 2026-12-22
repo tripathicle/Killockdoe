@@ -128,12 +128,10 @@ variable "rabbitmq_admin_password" {
 
 variable "common_tags" {
   description = "Governance tags applied to all resources (Environment, Owner, CostCenter, Application, ManagedBy)."
-  type = map(object({
-    value = string
-  }))
-  default = {}
+  type        = map(string)
+  default     = {}
   validation {
-    condition     = alltrue([for k, v in var.common_tags : length(trimspace(v.value)) > 0])
+    condition     = alltrue([for k, v in var.common_tags : length(trimspace(v)) > 0])
     error_message = "All common tag values must be non-empty strings."
   }
   validation {
@@ -451,12 +449,14 @@ variable "postgresql_vms" {
     name               = string
     resource_group_key = string
     subnet_key         = string
-    zones              = list(string)
-    vm_size            = string
-    admin_username     = string
-    os_disk_size_gb    = number
-    os_disk_type       = string
-    admin_password     = optional(string, null)
+    nic_key            = optional(string, "")
+
+    zones           = list(string)
+    vm_size         = string
+    admin_username  = string
+    os_disk_size_gb = number
+    os_disk_type    = string
+    admin_password  = optional(string, null)
 
     data_disks = list(object({
       name          = string
@@ -490,12 +490,14 @@ variable "rabbitmq_vms" {
     name               = string
     resource_group_key = string
     subnet_key         = string
-    zones              = list(string)
-    vm_size            = string
-    admin_username     = string
-    os_disk_size_gb    = number
-    os_disk_type       = string
-    admin_password     = optional(string, null)
+    nic_key            = optional(string, "")
+
+    zones           = list(string)
+    vm_size         = string
+    admin_username  = string
+    os_disk_size_gb = number
+    os_disk_type    = string
+    admin_password  = optional(string, null)
 
     data_disks = list(object({
       name          = string
@@ -583,7 +585,8 @@ variable "application_gateways" {
     frontend_port_name             = string
     frontend_port                  = number
     http_listener_name             = string
-    ssl_certificate_id             = optional(string, "")
+    ssl_certificate_data           = optional(string, null)
+    ssl_certificate_password       = optional(string, null)
     backend_pool_name              = string
     backend_http_settings_name     = string
     backend_http_settings_port     = number
@@ -1065,7 +1068,7 @@ variable "diagnostic_settings" {
   description = "Azure Monitor Diagnostic Settings configuration."
   type = map(object({
     name               = string
-    target_resource_id = string
+    target_resource_id = optional(string, null) # May be null/empty when resolved dynamically by the caller (e.g. firewall_diagnostics)
     metrics = list(object({
       name                     = string
       enabled                  = optional(bool, true)
@@ -1085,13 +1088,10 @@ variable "diagnostic_settings" {
     error_message = "At least one Diagnostic Setting must be defined."
   }
   validation {
-    condition = alltrue([
-      for key, ds in var.diagnostic_settings :
-      key == "firewall_diagnostics" ||
-      length(trimspace(ds.target_resource_id)) > 0
+    condition = alltrue([for key, ds in var.diagnostic_settings :
+      ds.target_resource_id == null || length(trimspace(ds.target_resource_id)) == 0 || can(regex("^/subscriptions/", ds.target_resource_id))
     ])
-
-    error_message = "Each Diagnostic Setting must define a non-empty target_resource_id unless its ID is resolved through the firewall module."
+    error_message = "target_resource_id must be null/empty (for dynamic resolution) or a valid Azure resource ID starting with /subscriptions/."
   }
 }
 
