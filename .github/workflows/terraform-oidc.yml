@@ -1,0 +1,207 @@
+# ============================================================
+# GitHub Actions CI/CD — Terraform with Azure OIDC
+# ============================================================
+# 13-Stage Pipeline:
+#   1. terraform fmt
+#   2. terraform init
+#   3. terraform validate
+#   4. TFLint
+#   5. Checkov
+#   6. tfsec
+#   7. Gitleaks
+#   8. OPA/Conftest
+#   9. Terraform plan
+#   10. Infracost
+#   11. Manual approval
+#   12. Terraform apply (exact saved plan)
+#   13. Post-deployment verification
+#
+# Authentication: Azure OIDC (Workload Identity Federation)
+# Secrets required:
+#   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+#   (Configured via Azure AD App Registration + Federated Identity Credentials)
+# ============================================================
+
+name: Terraform CI/CD (OIDC)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  TF_VERSION: 1.17.0
+  AZURERM_PROVIDER_VERSION: 5.16.0
+  WORKING_DIRECTORY: ./env/dev
+  AZURE_LOCATION: swedencentral
+
+permissions:
+  id-token: write   # Required for OIDC
+  contents: read
+  pull-requests: write
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ env.WORKING_DIRECTORY }}
+
+    # Stage 1: Terraform fmt
+    # Stage 2: Terraform init
+    # Stage 3: Terraform validate
+    # Stage 4: TFLint
+    # Stage 5: Checkov
+    # Stage 6: tfsec
+    # Stage 7: Gitleaks
+    # Stage 8: OPA/Conftest
+    # Stage 9: Terraform plan
+    # Stage 10: Infracost
+    # Stage 11: Manual approval
+    # Stage 12: Terraform apply
+    # Stage 13: Post-deployment verification
+
+    steps:
+      # ------------------------------------------------------
+      # Checkout repository
+      # ------------------------------------------------------
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # ------------------------------------------------------
+      # Stage 1: Terraform fmt
+      # ------------------------------------------------------
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v2
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform fmt
+        run: terraform fmt -recursive -check
+
+      # ------------------------------------------------------
+      # Stage 2: Terraform init
+      # ------------------------------------------------------
+      - name: Azure OIDC Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+
+      - name: Terraform init
+        run: terraform init -backend=true
+
+      # ------------------------------------------------------
+      # Stage 3: Terraform validate
+      # ------------------------------------------------------
+      - name: Terraform validate
+        run: terraform validate
+
+      # ------------------------------------------------------
+      # Stage 4: TFLint
+      # ------------------------------------------------------
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@v3
+        with:
+          tflint_version: latest
+
+      - name: TFLint init
+        run: tflint --init
+
+      - name: TFLint scan
+        run: tflint
+
+      # ------------------------------------------------------
+      # Stage 5: Checkov
+      # ------------------------------------------------------
+      - name: Setup Checkov
+        uses: bridgecrewio/checkov-action@master
+        with:
+          directory: ${{ env.WORKING_DIRECTORY }}
+          framework: terraform
+          soft-fail: false
+
+      # ------------------------------------------------------
+      # Stage 6: tfsec
+      # ------------------------------------------------------
+      - name: Setup tfsec
+        uses: tfsec/tfsec-install-action@v1
+        with:
+          version: latest
+
+      - name: tfsec scan
+        run: tfsec ${{ env.WORKING_DIRECTORY }}
+
+      # ------------------------------------------------------
+      # Stage 7: Gitleaks
+      # ------------------------------------------------------
+      - name: Setup Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        with:
+          action: protect
+          secret-type: all
+
+      # ------------------------------------------------------
+      # Stage 8: OPA/Conftest
+      # ------------------------------------------------------
+      - name: Setup Conftest
+        uses: open-policy-agent/conftest-action@v1.0.0
+        with:
+          version: latest
+
+      - name: Conftest scan
+        run: conftest test ${{ env.WORKING_DIRECTORY }}/*.tf --policy policies/opa/
+
+      # ------------------------------------------------------
+      # Stage 9: Terraform plan
+      # ------------------------------------------------------
+      - name: Terraform plan
+        id: plan
+        run: |
+          terraform plan -var-file=terraform.tfvars -out=tfplan
+
+      # ------------------------------------------------------
+      # Stage 10: Infracost
+      # ------------------------------------------------------
+      - name: Setup Infracost
+        uses: infracost/infracost-actions@v1
+        with:
+          path: ${{ env.WORKING_DIRECTORY }}
+          usage-file: infracost-usage.yml
+          config-file: infracost.yml
+          format: table
+
+      # ------------------------------------------------------
+      # Stage 11: Manual approval (production only)
+      # ------------------------------------------------------
+      - name: Manual approval
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: trstringer/manual-approval@v1
+        with:
+          secret: ${{ github.token }}
+          approvers: ${{ secrets.APPROVERS }}
+          minimum-approvals: 1
+
+      # ------------------------------------------------------
+      # Stage 12: Terraform apply (exact saved plan)
+      # ------------------------------------------------------
+      - name: Terraform apply
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          terraform apply tfplan
+
+      # ------------------------------------------------------
+      # Stage 13: Post-deployment verification
+      # ------------------------------------------------------
+      - name: Post-deployment verification
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          echo "Verifying deployment..."
+          terraform output -json
+          az network application-gateway show \
+            --name "${{ env.PROJECT_NAME }}-agw-hub-${{ env.AZURE_LOCATION }}" \
+            --resource-group "${{ env.PROJECT_NAME }}-rg-hub-${{ env.AZURE_LOCATION }}" \
+            --query "provisioningState" -o tsv
