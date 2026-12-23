@@ -1,48 +1,65 @@
 # ============================================================
-# DIAGNOSTIC SETTINGS VARIABLES
+# DIAGNOSTIC SETTINGS MODULE — INPUT VARIABLES
 # ============================================================
 
 variable "log_analytics_workspace_id" {
   description = "Log Analytics Workspace resource ID for diagnostic settings."
   type        = string
-  validation {
-    condition     = length(trimspace(var.log_analytics_workspace_id)) > 0
-    error_message = "log_analytics_workspace_id must not be empty."
-  }
+
   validation {
     condition     = can(regex("^/subscriptions/", var.log_analytics_workspace_id))
-    error_message = "log_analytics_workspace_id must be a valid Azure resource ID starting with /subscriptions/."
+    error_message = "log_analytics_workspace_id must be a valid Azure resource ID."
   }
 }
 
 variable "diagnostic_settings" {
-  description = "Azure Monitor Diagnostic Settings configuration."
+  description = "Map of Diagnostic Setting key -> configuration."
   type = map(object({
-    name               = string
-    target_resource_id = optional(string, null) # Resolved by the caller; null allowed for dynamic resolution
+    name                         = string
+    target_resource_id           = string
+    log_analytics_destination_type = optional(string, "Dedicated")
+
     metrics = list(object({
-      name                     = string
-      enabled                  = optional(bool, true)
-      retention_policy_enabled = optional(bool, false)
-      retention_policy_days    = optional(number, 30)
+      category = string
     }))
+
     logs = list(object({
-      name                     = string
-      enabled                  = optional(bool, true)
-      retention_policy_enabled = optional(bool, false)
-      retention_policy_days    = optional(number, 30)
+      category       = optional(string, null)
+      category_group = optional(string, null)
     }))
   }))
   default = {}
+
   validation {
     condition     = length(var.diagnostic_settings) > 0
     error_message = "At least one Diagnostic Setting must be defined."
   }
+
   validation {
-    condition = alltrue([for key, ds in var.diagnostic_settings :
-      ds.target_resource_id == null || length(trimspace(ds.target_resource_id)) == 0 || can(regex("^/subscriptions/", ds.target_resource_id))
+    condition = alltrue([
+      for key, ds in var.diagnostic_settings :
+      length(trimspace(ds.target_resource_id)) > 0
     ])
-    error_message = "target_resource_id must be null/empty (for dynamic resolution) or a valid Azure resource ID starting with /subscriptions/."
+    error_message = "Every diagnostic setting must define a non-empty target_resource_id."
+  }
+
+  validation {
+    condition = alltrue([
+      for key, ds in var.diagnostic_settings :
+      contains(["Dedicated", "AzureDiagnostics"], ds.log_analytics_destination_type)
+    ])
+    error_message = "log_analytics_destination_type must be 'Dedicated' or 'AzureDiagnostics'."
+  }
+
+  validation {
+    condition = alltrue([
+      for key, ds in var.diagnostic_settings :
+      alltrue([
+        for log in ds.logs :
+        try(log.category, null) != null || try(log.category_group, null) != null
+      ])
+    ])
+    error_message = "Each log entry must define either category or category_group."
   }
 }
 
