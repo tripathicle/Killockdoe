@@ -1,9 +1,9 @@
 # ============================================================
-# AZURE FIREWALL POLICY OUTPUTS (Premium)
+# AZURE FIREWALL POLICY MODULE — OUTPUTS
 # ============================================================
 
 output "firewall_policies" {
-  description = "Map of Firewall Policy key -> { id, name }"
+  description = "Map of Firewall Policy key -> { id, name }. Consumed by module.firewall."
   value = {
     for key, fp in azurerm_firewall_policy.this :
     key => {
@@ -14,7 +14,7 @@ output "firewall_policies" {
 }
 
 output "network_rule_collection_groups" {
-  description = "Map of Network Rule Collection Group key -> { id, name }"
+  description = "Map of Network Rule Collection Group key -> { id, name }."
   value = {
     for key, rcg in azurerm_firewall_policy_rule_collection_group.network :
     key => {
@@ -25,7 +25,7 @@ output "network_rule_collection_groups" {
 }
 
 output "application_rule_collection_groups" {
-  description = "Map of Application Rule Collection Group key -> { id, name }"
+  description = "Map of Application Rule Collection Group key -> { id, name }."
   value = {
     for key, rcg in azurerm_firewall_policy_rule_collection_group.application :
     key => {
@@ -36,7 +36,7 @@ output "application_rule_collection_groups" {
 }
 
 output "nat_rule_collection_groups" {
-  description = "Map of NAT Rule Collection Group key -> { id, name }"
+  description = "Map of NAT Rule Collection Group key -> { id, name }."
   value = {
     for key, rcg in azurerm_firewall_policy_rule_collection_group.nat :
     key => {
