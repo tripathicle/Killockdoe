@@ -6,19 +6,8 @@ packages:
   - rabbitmq-server
   - curl
 
-write_files:
-  - path: /opt/nextops/setup-rabbitmq.sh
-    content: |
-      #!/bin/bash
-      set -e
-
-      # Enable RabbitMQ management plugin
-      rabbitmq-plugins enable rabbitmq_management
-
-      # Restart RabbitMQ
-      systemctl restart rabbitmq-server
-
-      echo "RabbitMQ deployed successfully"
-
 runcmd:
-  - bash /opt/nextops/setup-rabbitmq.sh
+  - systemctl enable rabbitmq-server
+  - systemctl start rabbitmq-server
+  - rabbitmq-plugins enable rabbitmq_management
+  - systemctl restart rabbitmq-server
