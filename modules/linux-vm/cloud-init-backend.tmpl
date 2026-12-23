@@ -14,35 +14,26 @@ write_files:
       #!/bin/bash
       set -e
 
-      # Clone ingestion service repository
       cd /opt
       if [ ! -d "nextops-ingestion-service" ]; then
         git clone <YOUR_INGESTION_REPO_URL> nextops-ingestion-service
       fi
 
-      # Clone query service repository
       if [ ! -d "nextops-query-service" ]; then
         git clone <YOUR_QUERY_REPO_URL> nextops-query-service
       fi
 
-      # Update ingestion service database connection string
       cd /opt/nextops-ingestion-service
       sed -i 's|postgresql://<username>:<password>@<db-host>:<port>/<database-name>|postgresql://postgres:$${POSTGRES_PASSWORD}@10.10.3.4:5432/nextops?sslmode=disable|g' config.py
-
-      # Install ingestion service dependencies
       pip3 install -r requirements.txt --break-system-packages
 
-      # Update query service database connection string
       cd /opt/nextops-query-service
       sed -i 's|postgresql://<username>:<password>@<db-host>:<port>/<database-name>|postgresql://postgres:$${POSTGRES_PASSWORD}@10.10.3.4:5432/nextops?sslmode=disable|g' config.py
-
-      # Install query service dependencies
       pip3 install -r requirements.txt --break-system-packages
 
-      # Start ingestion service on port 8000
+      cd /opt/nextops-ingestion-service
       nohup uvicorn main:app --host 0.0.0.0 --port 8000 > /var/log/ingestion.log 2>&1 &
 
-      # Start query service on port 8001
       cd /opt/nextops-query-service
       nohup uvicorn main:app --host 0.0.0.0 --port 8001 > /var/log/query.log 2>&1 &
 

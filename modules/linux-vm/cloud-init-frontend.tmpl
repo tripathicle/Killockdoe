@@ -20,23 +20,23 @@ write_files:
         index index.html;
 
         location / {
-          try_files $uri $uri/ /index.html;
+          try_files $$uri $$uri/ /index.html;
         }
 
         location /api/ {
           proxy_pass http://10.10.2.4:8000/;
-          proxy_set_header Host $host;
-          proxy_set_header X-Real-IP $remote_addr;
-          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-          proxy_set_header X-Forwarded-Proto $scheme;
+          proxy_set_header Host $$host;
+          proxy_set_header X-Real-IP $$remote_addr;
+          proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $$scheme;
         }
 
         location /query/ {
           proxy_pass http://10.10.2.4:8001/;
-          proxy_set_header Host $host;
-          proxy_set_header X-Real-IP $remote_addr;
-          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-          proxy_set_header X-Forwarded-Proto $scheme;
+          proxy_set_header Host $$host;
+          proxy_set_header X-Real-IP $$remote_addr;
+          proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $$scheme;
         }
       }
 
@@ -45,36 +45,26 @@ write_files:
       #!/bin/bash
       set -e
 
-      # Install Node.js 20 LTS
       curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
       apt-get install -y nodejs
 
-      # Verify versions
-      node --version
-      npm --version
-
-      # Clone repository
       cd /opt
       if [ ! -d "nextops-dashboard" ]; then
         git clone <YOUR_REPO_URL> nextops-dashboard
       fi
       cd nextops-dashboard
 
-      # Update API endpoint configuration
       cat > .env << 'EOF'
       VITE_API_BASE_URL=http://10.10.2.4:8000
       VITE_COPILOT_API_BASE_URL=http://10.10.2.4:8001
       EOF
 
-      # Install dependencies and build
       npm install
       npm run build
 
-      # Copy static assets to nginx html directory
       rm -rf /var/www/html/*
       cp -r dist/* /var/www/html/
 
-      # Enable nginx site
       rm -f /etc/nginx/sites-enabled/default
       ln -sf /etc/nginx/sites-available/nextops-dashboard /etc/nginx/sites-enabled/
       nginx -t
