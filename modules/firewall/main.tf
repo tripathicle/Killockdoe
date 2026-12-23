@@ -1,23 +1,26 @@
 # ============================================================
-# AZURE FIREWALL MODULE (Hub - Premium Support)
+# AZURE FIREWALL MODULE — AzureRM 5.16.0
 # ============================================================
-# Deploys Azure Firewall in the Hub VNet AzureFirewallSubnet.
-# Supports both Standard and Premium SKU tiers. For Premium,
-# a Firewall Policy must be associated via firewall_policy_id.
-# Used for forced-tunnel egress (0.0.0.0/0) from spoke workloads.
+# Deploys Azure Firewall in Hub AzureFirewallSubnet.
+# Supports Standard and Premium SKU tiers.
 # ============================================================
 
 resource "azurerm_firewall" "this" {
   for_each = var.firewalls
 
   name                = each.value.name
-  location            = var.location
+  location            = var.resource_groups[each.value.resource_group_key].location
   resource_group_name = var.resource_groups[each.value.resource_group_key].name
 
-  sku_name = each.value.sku_name # AZFW_VNet
-  sku_tier = each.value.sku_tier # Standard or Premium
+  sku_name = each.value.sku_name
+  sku_tier = each.value.sku_tier
 
   firewall_policy_id = each.value.firewall_policy_id
+  private_ip_ranges  = each.value.private_ip_ranges
+  zones              = each.value.zones
+
+  dns_proxy_enabled = each.value.dns_proxy_enabled
+  dns_servers       = each.value.dns_servers
 
   ip_configuration {
     name                 = "${each.value.name}-ipconfig"
@@ -29,17 +32,49 @@ resource "azurerm_firewall" "this" {
 
   lifecycle {
     precondition {
-      condition     = length(trimspace(each.value.subnet_key)) > 0
-      error_message = "Firewall subnet_key must not be empty (must be AzureFirewallSubnet)."
+      condition     = contains(["AZFW_VNet", "AZFW_Hub"], each.value.sku_name)
+      error_message = "sku_name must be 'AZFW_VNet' or 'AZFW_Hub'."
     }
+
     precondition {
       condition     = contains(["Standard", "Premium"], each.value.sku_tier)
-      error_message = "Firewall sku_tier must be 'Standard' or 'Premium'."
+      error_message = "sku_tier must be 'Standard' or 'Premium'."
     }
-    # Premium requires firewall_policy_id
+
     precondition {
-      condition     = each.value.sku_tier != "Premium" || length(trimspace(each.value.firewall_policy_id)) > 0
-      error_message = "Azure Firewall Premium requires a firewall_policy_id (Firewall Policy)."
+      condition = (
+        each.value.sku_tier != "Premium" ||
+        (each.value.firewall_policy_id != null && length(trimspace(each.value.firewall_policy_id)) > 0)
+      )
+      error_message = "Azure Firewall Premium requires a firewall_policy_id."
+    }
+
+    precondition {
+      condition     = var.subnets[each.value.subnet_key].name == "AzureFirewallSubnet"
+      error_message = "Azure Firewall must be deployed in a subnet named 'AzureFirewallSubnet'."
+    }
+
+    precondition {
+      condition     = contains(keys(var.resource_groups), each.value.resource_group_key)
+      error_message = "resource_group_key '${each.value.resource_group_key}' does not exist."
+    }
+
+    precondition {
+      condition     = contains(keys(var.subnets), each.value.subnet_key)
+      error_message = "subnet_key '${each.value.subnet_key}' does not exist."
+    }
+
+    precondition {
+      condition     = contains(keys(var.public_ips), each.value.public_ip_key)
+      error_message = "public_ip_key '${each.value.public_ip_key}' does not exist."
+    }
+
+    precondition {
+      condition = alltrue([
+        for z in each.value.zones :
+        contains(["1", "2", "3"], z)
+      ])
+      error_message = "zones must contain only '1', '2', or '3'."
     }
   }
 }
