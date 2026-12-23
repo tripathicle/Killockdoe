@@ -1,8 +1,14 @@
 # ============================================================
-# STORAGE ACCOUNT MODULE (Azure Blob Storage - Private Access)
+# STORAGE ACCOUNT MODULE — AzureRM 5.16.0
 # ============================================================
-# Private access by default. Private Endpoint access enforced.
-# Lifecycle policies and access tiers configurable.
+# Private-access-only posture. Caller must wire a private
+# endpoint via private-endpoint-and-dns to make the account
+# reachable from spoke workloads.
+#
+# AzureRM 5.x note:
+#   public_network_access_enabled is DEPRECATED.
+#   Use public_network_access (string: "Enabled" | "Disabled"
+#   | "SecuredByPerimeter") instead.
 # ============================================================
 
 resource "azurerm_storage_account" "this" {
@@ -10,44 +16,59 @@ resource "azurerm_storage_account" "this" {
 
   name                     = each.value.name
   resource_group_name      = var.resource_groups[each.value.resource_group_key].name
-  location                 = var.location
+  location                 = var.resource_groups[each.value.resource_group_key].location
   account_tier             = each.value.account_tier
   account_replication_type = each.value.account_replication_type
+  account_kind             = try(each.value.account_kind, "StorageV2")
   access_tier              = each.value.access_tier
   min_tls_version          = each.value.min_tls_version
-  is_hns_enabled           = false
-  public_network_access    = each.value.public_network_access_enabled # must be "Disabled"
-  tags                     = var.common_tags
+  is_hns_enabled           = try(each.value.is_hns_enabled, false)
+
+  # AzureRM 5.16.0: use public_network_access (string), NOT the
+  # deprecated public_network_access_enabled (bool).
+  public_network_access = each.value.public_network_access
+  shared_access_key_enabled = try(each.value.shared_access_key_enabled, true)
+  https_traffic_only_enabled = true
+
+  tags = var.common_tags
 
   lifecycle {
     precondition {
-      condition     = contains(["Standard", "Premium"], each.value.account_tier)
-      error_message = "Storage account_tier must be 'Standard' or 'Premium'."
+      condition     = can(regex("^[a-z0-9]{3,24}$", each.value.name))
+      error_message = "Storage account name must be 3-24 chars, lowercase alphanumeric only."
     }
+
+    precondition {
+      condition     = contains(["Standard", "Premium"], each.value.account_tier)
+      error_message = "account_tier must be 'Standard' or 'Premium'."
+    }
+
     precondition {
       condition     = contains(["LRS", "GRS", "RAGRS", "ZRS", "GZRS", "RA-GZRS"], each.value.account_replication_type)
-      error_message = "Storage account_replication_type must be a valid Azure Storage replication type."
+      error_message = "account_replication_type must be LRS, GRS, RAGRS, ZRS, GZRS, or RA-GZRS."
     }
+
     precondition {
       condition     = contains(["Hot", "Cool", "Cold", "Archive"], each.value.access_tier)
-      error_message = "Storage access_tier must be 'Hot', 'Cool', 'Cold', or 'Archive'."
+      error_message = "access_tier must be Hot, Cool, Cold, or Archive."
     }
+
     precondition {
       condition     = each.value.min_tls_version == "TLS1_2"
-      error_message = "Storage min_tls_version must be 'TLS1_2'."
+      error_message = "min_tls_version must be 'TLS1_2'."
     }
+
     precondition {
-      condition     = each.value.public_network_access_enabled == false
-      error_message = "Storage public_network_access_enabled must be false (private access only)."
+      condition     = contains(["Enabled", "Disabled", "SecuredByPerimeter"], each.value.public_network_access)
+      error_message = "public_network_access must be 'Enabled', 'Disabled', or 'SecuredByPerimeter'."
     }
-    postcondition {
-      condition     = self.public_network_access == "Disabled"
-      error_message = "Storage account public network access must be disabled after creation."
+
+    precondition {
+      condition     = each.value.public_network_access == "Disabled"
+      error_message = "public_network_access must be 'Disabled' (private-access-only posture)."
     }
-    postcondition {
-      condition     = self.min_tls_version == "TLS1_2"
-      error_message = "Storage account minimum TLS version must be TLS1_2 after creation."
-    }
+
+    prevent_destroy = true
   }
 }
 
@@ -56,16 +77,17 @@ resource "azurerm_storage_container" "this" {
 
   name                  = each.value.name
   storage_account_id    = azurerm_storage_account.this[each.value.storage_account_key].id
-  container_access_type = each.value.container_access_type # must be private
+  container_access_type = each.value.container_access_type
 
   lifecycle {
     precondition {
-      condition     = contains(["private", "blob"], each.value.container_access_type)
-      error_message = "Storage container container_access_type must be 'private' or 'blob'."
+      condition     = length(trimspace(each.value.name)) > 0
+      error_message = "Storage container name must not be empty."
     }
-    postcondition {
-      condition     = self.container_access_type == "private"
-      error_message = "Storage container access type must be private after creation."
+
+    precondition {
+      condition     = each.value.container_access_type == "private"
+      error_message = "container_access_type must be 'private' (no public blob/container access)."
     }
   }
 }
