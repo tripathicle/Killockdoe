@@ -1,35 +1,55 @@
 # ============================================================
-# APPLICATION GATEWAY WAF_v2 MODULE (Hub)
+# APPLICATION GATEWAY WAF_v2 MODULE — AzureRM 5.16.0
 # ============================================================
-# Deployed in Hub VNet snet-hub-agw subnet across Availability Zones.
-# Public HTTPS listener, WAF managed rules (OWASP 3.2), health probes,
-# backend pools, HTTP settings, routing rules, diagnostics.
+# Deploys WAF_v2 Application Gateway in Hub snet-hub-agw.
+# Public IP is consumed from module.public_ip (not created here).
+# WAF Policy is a separate resource (azurerm_web_application_firewall_policy).
+# Autoscaling enabled by default for production.
 # ============================================================
 
-resource "azurerm_public_ip" "agw" {
+resource "azurerm_web_application_firewall_policy" "this" {
   for_each = var.application_gateways
 
-  name                = "${each.value.name}-pip"
-  location            = var.location
+  name                = "${each.value.name}-waf-policy"
   resource_group_name = var.resource_groups[each.value.resource_group_key].name
-  allocation_method   = "Static"
-  sku                 = "Standard"
-  zones               = each.value.zones # ["1", "2", "3"]
-  tags                = var.common_tags
+  location            = var.resource_groups[each.value.resource_group_key].location
+
+  policy_settings {
+    enabled                     = true
+    mode                        = each.value.waf_mode
+    request_body_check          = true
+    max_request_body_size_in_kb = 128
+    file_upload_limit_in_mb     = 100
+  }
+
+  managed_rules {
+    managed_rule_set {
+      type    = "OWASP"
+      version = each.value.waf_rule_set_version
+    }
+  }
+
+  tags = var.common_tags
 }
 
 resource "azurerm_application_gateway" "this" {
   for_each = var.application_gateways
 
   name                = each.value.name
-  location            = var.location
+  location            = var.resource_groups[each.value.resource_group_key].location
   resource_group_name = var.resource_groups[each.value.resource_group_key].name
+
   sku {
-    name     = each.value.sku_name
-    tier     = each.value.sku_tier
-    capacity = each.value.sku_capacity
+    name = each.value.sku_name
+    tier = each.value.sku_tier
   }
-  zones = each.value.zones # ["1", "2", "3"]
+
+  autoscale_configuration {
+    min_capacity = each.value.min_capacity
+    max_capacity = each.value.max_capacity
+  }
+
+  zones = each.value.zones
 
   gateway_ip_configuration {
     name      = each.value.gateway_ip_configuration_name
@@ -43,11 +63,12 @@ resource "azurerm_application_gateway" "this" {
 
   frontend_ip_configuration {
     name                 = each.value.frontend_ip_configuration_name
-    public_ip_address_id = azurerm_public_ip.agw[each.key].id
+    public_ip_address_id = var.public_ips[each.value.public_ip_key].id
   }
 
   backend_address_pool {
-    name = each.value.backend_pool_name
+    name         = each.value.backend_pool_name
+    ip_addresses = each.value.backend_ip_addresses
   }
 
   backend_http_settings {
@@ -60,13 +81,13 @@ resource "azurerm_application_gateway" "this" {
   }
 
   probe {
-    name                = each.value.probe_name
-    protocol            = "Http"
-    host                = "127.0.0.1"
-    path                = each.value.probe_path
-    interval            = 30
-    unhealthy_threshold = 3
-    timeout             = 5
+    name                                      = each.value.probe_name
+    protocol                                  = "Http"
+    path                                      = each.value.probe_path
+    interval                                  = 30
+    unhealthy_threshold                       = 3
+    timeout                                   = 5
+    pick_host_name_from_backend_http_settings = true
     match {
       status_code = ["200"]
     }
@@ -76,7 +97,7 @@ resource "azurerm_application_gateway" "this" {
     name                           = each.value.http_listener_name
     frontend_ip_configuration_name = each.value.frontend_ip_configuration_name
     frontend_port_name             = each.value.frontend_port_name
-    protocol                       = each.value.ssl_certificate_data != null ? "Https" : "Http"
+    protocol                       = "Http"
   }
 
   request_routing_rule {
@@ -88,8 +109,35 @@ resource "azurerm_application_gateway" "this" {
     priority                   = each.value.request_routing_rule_priority
   }
 
-  tags = var.common_tags
-}
+  firewall_policy_id                = azurerm_web_application_firewall_policy.this[each.key].id
+  force_firewall_policy_association = true
 
-# Health probe is defined inline within each Application Gateway resource.
-# Standalone azurerm_application_gateway_probe resource is not available in azurerm 5.x.
+  tags = var.common_tags
+
+  lifecycle {
+    precondition {
+      condition     = contains(["WAF_v2", "Standard_v2"], each.value.sku_name)
+      error_message = "sku_name must be 'WAF_v2' or 'Standard_v2'."
+    }
+
+    precondition {
+      condition     = var.subnets[each.value.subnet_key].name == "snet-hub-agw"
+      error_message = "Application Gateway must be deployed in subnet 'snet-hub-agw'."
+    }
+
+    precondition {
+      condition     = length(each.value.backend_ip_addresses) > 0
+      error_message = "backend_ip_addresses must not be empty."
+    }
+
+    precondition {
+      condition     = each.value.min_capacity >= 2 && each.value.max_capacity >= each.value.min_capacity
+      error_message = "min_capacity must be >= 2 and max_capacity >= min_capacity."
+    }
+
+    precondition {
+      condition     = contains(keys(var.public_ips), each.value.public_ip_key)
+      error_message = "public_ip_key '${each.value.public_ip_key}' does not exist."
+    }
+  }
+}
